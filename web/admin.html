@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Visitors · O Mago! Dhaka!</title>
+<style>
+  :root { --bg:#f6f5f2; --card:#fff; --ink:#1d1d1b; --muted:#6b6a66; --line:#e3e1dc; --accent:#c2410c; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#141413; --card:#1e1e1c; --ink:#ecebe7; --muted:#9a9993; --line:#2e2e2b; --accent:#fb923c; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width:1200px; margin:0 auto; padding:28px 20px 60px; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  .sub { color:var(--muted); margin:0 0 22px; }
+  .bar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:18px; }
+  select, button, input { font:inherit; color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:8px; padding:7px 11px; }
+  button { cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px; margin-bottom:22px; }
+  .kpi { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
+  .kpi .label { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+  .kpi .value { font-size:26px; font-weight:650; margin-top:4px; font-variant-numeric:tabular-nums; }
+  .wrap { background:var(--card); border:1px solid var(--line); border-radius:12px; overflow:auto; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:9px 12px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th { font-size:12px; color:var(--muted); font-weight:600; position:sticky; top:0; background:var(--card); }
+  td.num { text-align:right; font-variant-numeric:tabular-nums; }
+  td.ip { font-family:ui-monospace, Consolas, monospace; font-size:13px; }
+  tr:last-child td { border-bottom:0; }
+  .muted { color:var(--muted); }
+  .tag { display:inline-block; font-size:11px; padding:1px 7px; border-radius:99px; border:1px solid var(--line); color:var(--muted); margin-left:6px; }
+  #login { max-width:340px; margin:14vh auto; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:24px; }
+  #login input { width:100%; margin:12px 0; }
+  #err { color:#dc2626; min-height:20px; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<form id="login" hidden>
+  <h1>Visitor tracker</h1>
+  <p class="sub" style="margin:0">Enter your admin key.</p>
+  <input id="key" type="password" autocomplete="current-password" required>
+  <button class="primary" type="submit">Open</button>
+  <p id="err"></p>
+</form>
+
+<main id="app" hidden>
+  <h1>Visitors · ও মাগো! ঢাকা!</h1>
+  <p class="sub">One row per page view. Time spent counts only while the game tab is visible.</p>
+  <div class="bar">
+    <select id="days">
+      <option value="1">Last 24 hours</option>
+      <option value="7">Last 7 days</option>
+      <option value="30" selected>Last 30 days</option>
+      <option value="365">Last year</option>
+    </select>
+    <button id="refresh">Refresh</button>
+    <span id="status" class="muted"></span>
+    <span style="flex:1"></span>
+    <button id="logout">Log out</button>
+  </div>
+  <div class="kpis">
+    <div class="kpi"><div class="label">Page views</div><div class="value" id="k-views">–</div></div>
+    <div class="kpi"><div class="label">Unique visitors</div><div class="value" id="k-uniq">–</div></div>
+    <div class="kpi"><div class="label">Unique IPs</div><div class="value" id="k-ips">–</div></div>
+    <div class="kpi"><div class="label">Total time spent</div><div class="value" id="k-time">–</div></div>
+    <div class="kpi"><div class="label">Avg. per view</div><div class="value" id="k-avg">–</div></div>
+  </div>
+  <div class="wrap">
+    <table>
+      <thead><tr>
+        <th>When</th><th>IP</th><th>Location</th><th>Device</th><th>Browser</th><th>Screen</th><th style="text-align:right">Time spent</th><th>Visitor</th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+</main>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var KEY = "omd_admin_key";
+
+  function fmtDur(s) {
+    s = Math.round(s || 0);
+    var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+    if (h) return h + "h " + m + "m";
+    if (m) return m + "m " + sec + "s";
+    return sec + "s";
+  }
+
+  function flag(cc) {
+    if (!cc || cc.length !== 2) return "";
+    return String.fromCodePoint.apply(null, cc.toUpperCase().split("").map(function (c) { return 127397 + c.charCodeAt(0); }));
+  }
+
+  function device(ua, model) {
+    var m;
+    if ((m = ua.match(/iPhone|iPad|iPod/))) {
+      var v = ua.match(/OS (\d+)[_.](\d+)/);
+      return m[0] + (v ? " · iOS " + v[1] + "." + v[2] : "");
+    }
+    if (/Android/.test(ua)) {
+      var av = ua.match(/Android ([\d.]+)/);
+      var name = model || ((m = ua.match(/Android [\d.]+; ([^;)]+?)(?: Build|\))/)) && m[1] !== "K" ? m[1] : "");
+      return (name ? name + " · " : "") + "Android" + (av ? " " + av[1] : "");
+    }
+    if (/Windows NT 10/.test(ua)) return "Windows 10/11 PC";
+    if (/Windows/.test(ua)) return "Windows PC";
+    if (/Macintosh/.test(ua)) return "Mac (or iPad)";
+    if (/CrOS/.test(ua)) return "Chromebook";
+    if (/Linux/.test(ua)) return "Linux PC";
+    return "Unknown";
+  }
+
+  function browser(ua) {
+    var m;
+    if ((m = ua.match(/Edg\w*\/(\d+)/))) return "Edge " + m[1];
+    if ((m = ua.match(/OPR\/(\d+)/))) return "Opera " + m[1];
+    if ((m = ua.match(/SamsungBrowser\/(\d+)/))) return "Samsung Internet " + m[1];
+    if (/FBAN|FBAV|FB_IAB/.test(ua)) return "Facebook app";
+    if (/Instagram/.test(ua)) return "Instagram app";
+    if ((m = ua.match(/(?:Firefox|FxiOS)\/(\d+)/))) return "Firefox " + m[1];
+    if ((m = ua.match(/(?:Chrome|CriOS)\/(\d+)/))) return "Chrome " + m[1];
+    if ((m = ua.match(/Version\/(\d+).*Safari/))) return "Safari " + m[1];
+    return "Other";
+  }
+
+  function cell(text, cls, title) {
+    var td = document.createElement("td");
+    td.textContent = text;
+    if (cls) td.className = cls;
+    if (title) td.title = title;
+    return td;
+  }
+
+  function render(data) {
+    var v = data.visits, total = 0, vids = {}, ips = {}, vidNum = {}, n = 0;
+    v.slice().reverse().forEach(function (r) { if (!(r.vid in vidNum)) vidNum[r.vid] = ++n; });
+    var tbody = $("rows");
+    tbody.textContent = "";
+    v.forEach(function (r) {
+      total += r.seconds || 0; vids[r.vid] = 1; if (r.ip) ips[r.ip] = 1;
+      var tr = document.createElement("tr");
+      var when = new Date(r.start);
+      tr.appendChild(cell(when.toLocaleString(), "", "last seen " + new Date(r.last).toLocaleString()));
+      tr.appendChild(cell(r.ip || "?", "ip"));
+      tr.appendChild(cell((flag(r.country) + " " + [r.city, r.country].filter(Boolean).join(", ")).trim() || "?"));
+      tr.appendChild(cell(device(r.ua || "", r.model), "", r.ua));
+      tr.appendChild(cell(browser(r.ua || "")));
+      tr.appendChild(cell(r.screen || "", "muted"));
+      tr.appendChild(cell(fmtDur(r.seconds), "num"));
+      var vtd = cell("#" + vidNum[r.vid], "muted", r.vid);
+      tr.appendChild(vtd);
+      tbody.appendChild(tr);
+    });
+    if (!v.length) {
+      var tr = document.createElement("tr"), td = cell("No visits in this period yet.", "muted");
+      td.colSpan = 8; tr.appendChild(td); tbody.appendChild(tr);
+    }
+    $("k-views").textContent = v.length.toLocaleString();
+    $("k-uniq").textContent = Object.keys(vids).length.toLocaleString();
+    $("k-ips").textContent = Object.keys(ips).length.toLocaleString();
+    $("k-time").textContent = fmtDur(total);
+    $("k-avg").textContent = v.length ? fmtDur(total / v.length) : "–";
+  }
+
+  function load() {
+    var key = localStorage.getItem(KEY);
+    if (!key) return showLogin();
+    $("status").textContent = "Loading…";
+    fetch("/api/stats?days=" + $("days").value, { headers: { "x-admin-key": key } })
+      .then(function (r) {
+        if (r.status === 401) { localStorage.removeItem(KEY); showLogin("Wrong key."); throw 0; }
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.json();
+      })
+      .then(function (d) {
+        $("login").hidden = true; $("app").hidden = false;
+        render(d);
+        $("status").textContent = "Updated " + new Date().toLocaleTimeString();
+      })
+      .catch(function (e) { if (e) $("status").textContent = "Failed: " + e.message; });
+  }
+
+  function showLogin(msg) {
+    $("app").hidden = true; $("login").hidden = false;
+    $("err").textContent = msg || "";
+    $("key").focus();
+  }
+
+  $("login").addEventListener("submit", function (e) {
+    e.preventDefault();
+    localStorage.setItem(KEY, $("key").value.trim());
+    load();
+  });
+  $("refresh").addEventListener("click", load);
+  $("days").addEventListener("change", load);
+  $("logout").addEventListener("click", function () { localStorage.removeItem(KEY); showLogin(); });
+  load();
+})();
+</script>
+</body>
+</html>

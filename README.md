@@ -49,9 +49,14 @@ measured to be *slower* in the Compatibility renderer, so it is not offered.)
 
 **Play online: https://o-mago-dhaka.vercel.app** (free Vercel hosting; works on
 phones and PCs, nothing to install). To publish a new version after changing the
-game: export the **Web** preset to `build/web/`, then in that folder run
-`npx vercel deploy --prod --yes` (the folder is already linked to the
-`o-mago-dhaka` project on the rishad17 Vercel account).
+game: export the **Web** preset to `build/web/`, copy the visitor tracker in
+(`cp -r web/api web/tracker.js web/admin.html web/package.json web/vercel.json build/web/`),
+then in `build/web/` run `npx vercel deploy --prod --yes` (the folder is
+already linked to the `o-mago-dhaka` project on the rishad17 Vercel account).
+
+Visitor stats (page views, time spent, IP, location, device) are at `/admin`
+and need the `ADMIN_KEY` set in the Vercel project's environment variables.
+Visits are stored in a private Vercel Blob store (`o-mago-dhaka-visits`).
 
 The game runs in a web browser (Chrome, Edge, Firefox, Safari), on a PC or a
 phone. The web build is in `build/web/` (export the **Web** preset in Godot to
