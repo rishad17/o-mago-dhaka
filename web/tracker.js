@@ -23,6 +23,8 @@
   var visibleMs = 0;
   var visibleSince = document.visibilityState === "visible" ? Date.now() : null;
   var model = "";
+  var platform = "";
+  var osVersion = "";
 
   function seconds() {
     var ms = visibleMs + (visibleSince ? Date.now() - visibleSince : 0);
@@ -36,6 +38,8 @@
       start: start,
       seconds: seconds(),
       model: model,
+      platform: platform,
+      osVersion: osVersion,
       screen: screen.width + "x" + screen.height,
       lang: navigator.language || "",
       ref: document.referrer || ""
@@ -69,11 +73,17 @@
   // Every minute while playing, so long sessions are saved even if the tab crashes.
   setInterval(function () { if (visibleSince) send(false); }, 60000);
 
-  // Chromium browsers can report the phone model (e.g. "SM-S918B").
+  // Chromium browsers report the real phone model (e.g. "SM-S918B") and OS
+  // version here; their user-agent string is frozen ("Android 10; K",
+  // "Windows NT 10.0" even on Windows 11).
   var uad = navigator.userAgentData;
   if (uad && uad.getHighEntropyValues) {
     uad.getHighEntropyValues(["model", "platformVersion"])
-      .then(function (v) { model = v.model || ""; })
+      .then(function (v) {
+        model = v.model || "";
+        platform = v.platform || uad.platform || "";
+        osVersion = v.platformVersion || "";
+      })
       .catch(function () {})
       .then(function () { send(false); });
   } else {

@@ -42,6 +42,8 @@ export default async function handler(req, res) {
     city: decode(header(req, "x-vercel-ip-city")),
     ua: clip(header(req, "user-agent"), 400),
     model: clip(body.model, 80),
+    platform: clip(body.platform, 30),
+    osVersion: clip(body.osVersion, 30),
     screen: clip(body.screen, 20),
     lang: clip(body.lang, 20),
     ref: clip(body.ref, 300),

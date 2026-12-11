@@ -97,20 +97,33 @@
     return String.fromCodePoint.apply(null, cc.toUpperCase().split("").map(function (c) { return 127397 + c.charCodeAt(0); }));
   }
 
-  function device(ua, model) {
+  // Browsers freeze the OS version in the user-agent string ("Android 10; K",
+  // "Windows NT 10.0" on Windows 11, "Mac OS X 10_15_7", "iPhone OS 18_6"),
+  // so the real version comes from osVersion (Chrome/Edge/Samsung) when present.
+  function device(r) {
+    var ua = r.ua || "", model = r.model || "", osv = r.osVersion || "";
+    var major = osv ? parseInt(osv, 10) : NaN;
     var m;
     if ((m = ua.match(/iPhone|iPad|iPod/))) {
-      var v = ua.match(/OS (\d+)[_.](\d+)/);
-      return m[0] + (v ? " · iOS " + v[1] + "." + v[2] : "");
+      var v = ua.match(/OS (\d+)[_.](\d+)/), safari = ua.match(/Version\/(\d+)/);
+      var ios = safari && +safari[1] >= 26 ? safari[1] : v ? v[1] + "." + v[2] : "";
+      return m[0] + (ios ? " · iOS " + ios : "");
     }
     if (/Android/.test(ua)) {
+      var frozen = /Android 10; K\b/.test(ua);
       var av = ua.match(/Android ([\d.]+)/);
-      var name = model || ((m = ua.match(/Android [\d.]+; ([^;)]+?)(?: Build|\))/)) && m[1] !== "K" ? m[1] : "");
-      return (name ? name + " · " : "") + "Android" + (av ? " " + av[1] : "");
+      var ver = !isNaN(major) ? String(major) : !frozen && av ? av[1] : "";
+      var name = model || (!frozen && (m = ua.match(/Android [\d.]+; ([^;)]+?)(?: Build|\))/)) ? m[1] : "");
+      return (name ? name + " · " : "Android phone · ") + "Android " + (ver || "(version hidden)");
     }
-    if (/Windows NT 10/.test(ua)) return "Windows 10/11 PC";
-    if (/Windows/.test(ua)) return "Windows PC";
-    if (/Macintosh/.test(ua)) return "Mac (or iPad)";
+    if (/Windows/.test(ua)) {
+      if (!isNaN(major)) return major >= 13 ? "Windows 11 PC" : major >= 1 ? "Windows 10 PC" : "Windows 7/8 PC";
+      return /Windows NT 10/.test(ua) ? "Windows 10 or 11 PC" : "Windows PC (older)";
+    }
+    if (/Macintosh/.test(ua)) {
+      if (!isNaN(major)) return "Mac · macOS " + major;
+      return "Mac (or iPad)";
+    }
     if (/CrOS/.test(ua)) return "Chromebook";
     if (/Linux/.test(ua)) return "Linux PC";
     return "Unknown";
@@ -149,7 +162,7 @@
       tr.appendChild(cell(when.toLocaleString(), "", "last seen " + new Date(r.last).toLocaleString()));
       tr.appendChild(cell(r.ip || "?", "ip"));
       tr.appendChild(cell((flag(r.country) + " " + [r.city, r.country].filter(Boolean).join(", ")).trim() || "?"));
-      tr.appendChild(cell(device(r.ua || "", r.model), "", r.ua));
+      tr.appendChild(cell(device(r), "", r.ua + (r.osVersion ? " · OS " + r.osVersion : "")));
       tr.appendChild(cell(browser(r.ua || "")));
       tr.appendChild(cell(r.screen || "", "muted"));
       tr.appendChild(cell(fmtDur(r.seconds), "num"));
